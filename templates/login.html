@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="min-h-screen bg-gradient-to-br from-zinc-900 to-black flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-zinc-800/50 backdrop-blur-lg rounded-2xl shadow-2xl shadow-red-900/20 border border-zinc-700 overflow-hidden">
+        <div class="p-8">
+            <h1 class="text-4xl font-bold text-center text-red-300 mb-2">Bienvenido a Guía Académica</h1>
+            <p class="text-center text-zinc-400 mb-8">Tu asistente personal para el éxito universitario.</p>
+            <form action="{{ url_for('login') }}" method="POST">
+                <div class="mb-4">
+                    <label class="block text-zinc-400 text-sm font-bold mb-2" for="email">
+                        Correo Electrónico
+                    </label>
+                    <input
+                        id="email"
+                        type="email"
+                        name="email"
+                        placeholder="tu@universidad.edu"
+                        value="estudiante@demo.com"
+                        class="w-full bg-zinc-900 border border-zinc-700 rounded-lg py-2 px-3 text-gray-200 focus:outline-none focus:ring-2 focus:ring-red-600 transition-all"
+                    />
+                </div>
+                <div class="mb-6">
+                    <label class="block text-zinc-400 text-sm font-bold mb-2" for="password">
+                        Contraseña
+                    </label>
+                    <input
+                        id="password"
+                        type="password"
+                        name="password"
+                        placeholder="******************"
+                        value="password"
+                        class="w-full bg-zinc-900 border border-zinc-700 rounded-lg py-2 px-3 text-gray-200 focus:outline-none focus:ring-2 focus:ring-red-600 transition-all"
+                    />
+                </div>
+                {% if error %}
+                    <p class="text-red-500 text-xs italic mb-4">{{ error }}</p>
+                {% endif %}
+                <div class="flex items-center justify-center">
+                    <button
+                        type="submit"
+                        class="w-full bg-red-800 hover:bg-red-700 text-white font-bold py-3 px-4 rounded-lg focus:outline-none focus:shadow-outline transition-transform transform hover:scale-105 duration-300"
+                    >
+                        Iniciar Sesión
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

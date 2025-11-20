@@ -1,0 +1,28 @@
+<div id="task-{{ task.id }}" onclick="selectTask('{{ task.id }}')"
+    class="p-4 rounded-lg border-l-4 cursor-pointer transition-all duration-200 
+    {% if task.id == selected_task_id %}bg-red-900/50 border-red-400 shadow-lg{% else %}bg-zinc-900 border-zinc-700 hover:bg-zinc-800{% endif %}">
+    <div class="flex items-center justify-between">
+        <div class="flex items-center gap-4">
+            <button onclick="event.stopPropagation(); toggleTask('{{ task.id }}')" class="flex-shrink-0">
+                {% if task.completed %}
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-green-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                {% else %}
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-zinc-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                {% endif %}
+            </button>
+            <div>
+                <p class="font-semibold {% if task.completed %}line-through text-zinc-500{% else %}text-white{% endif %}">
+                    {{ task.title }}
+                </p>
+                <p class="text-sm text-zinc-400">Tiempo invertido: {{ (task.time_spent // 3600)|int }}h {{ ((task.time_spent % 3600) // 60)|int }}m</p>
+            </div>
+        </div>
+        {% if task.file %}
+        <span class="text-xs text-zinc-400 bg-zinc-700 px-2 py-1 rounded">{{ task.file }}</span>
+        {% endif %}
+    </div>
+</div>

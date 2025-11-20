@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Guía Académica AI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="bg-black text-gray-200 font-sans">
+  {% block content %}{% endblock %}
+
+  <script>
+    // General utility for making API calls
+    async function apiFetch(url, method = 'GET', data = null) {
+        const headers = {
+            'Content-Type': 'application/json',
+        };
+        const config = {
+            method: method,
+            headers: headers,
+        };
+        if (data) {
+            config.body = JSON.stringify(data);
+        }
+
+        try {
+            const response = await fetch(url, config);
+            if (!response.ok) {
+                const errorData = await response.json();
+                throw new Error(errorData.message || `HTTP error! Status: ${response.status}`);
+            }
+            return await response.json();
+        } catch (error) {
+            console.error('API Fetch Error:', error);
+            throw error;
+        }
+    }
+
+    // Client-side idle timer for logout
+    let idleTimeout;
+    const IDLE_TIME = 1000 * 60 * 15; // 15 minutes
+
+    function resetIdleTimer() {
+        clearTimeout(idleTimeout);
+        idleTimeout = setTimeout(() => {
+            alert('Has estado inactivo por un tiempo. Por tu seguridad, se cerrará tu sesión.');
+            window.location.href = "{{ url_for('logout') }}";
+        }, IDLE_TIME);
+    }
+
+    // Attach event listeners to reset timer
+    ['mousemove', 'keydown', 'mousedown', 'touchstart'].forEach(event => {
+        document.addEventListener(event, resetIdleTimer);
+    });
+
+    // Initial call to start the timer
+    resetIdleTimer();
+  </script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

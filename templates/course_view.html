@@ -1,0 +1,708 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="flex h-screen">
+    {% include 'sidebar.html' %}
+    <main class="flex-1 p-8 overflow-y-auto">
+        <div class="flex flex-col h-full animate-fade-in">
+            <header class="mb-8">
+                <h1 class="text-4xl font-bold text-red-300">{{ course.name }}</h1>
+            </header>
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 flex-1 overflow-hidden">
+                <!-- Columna de Tareas -->
+                <div class="lg:col-span-1 flex flex-col gap-4 overflow-y-auto pr-2">
+                    <h2 class="text-2xl font-bold text-red-400">Lista de Tareas</h2>
+                    <div class="space-y-3" id="task-list-container">
+                        {% for task in course.tasks %}
+                        {% include 'task_item.html' %}
+                        {% endfor %}
+                    </div>
+                    <button id="addTaskBtn" class="mt-4 w-full bg-zinc-700 hover:bg-red-800 text-white font-bold py-2 px-4 rounded-lg">
+                        Añadir Tarea
+                    </button>
+                </div>
+                <!-- Columna de Contenido -->
+                <div class="lg:col-span-2 flex flex-col overflow-y-auto">
+                    <nav class="flex items-center justify-center bg-zinc-800/50 border border-zinc-700 rounded-xl p-2 mb-6">
+                        <ul class="flex gap-2">
+                            {% set views = ['Plan de Acción', 'Control de Tiempo', 'Herramientas IA'] %}
+                            {% for view in views %}
+                            <li>
+                                <button
+                                    onclick="setActiveView('{{ view }}')"
+                                    class="px-4 py-2 text-sm font-semibold rounded-lg transition-colors duration-200"
+                                    data-view="{{ view }}"
+                                >
+                                    {{ view }}
+                                </button>
+                            </li>
+                            {% endfor %}
+                        </ul>
+                    </nav>
+                    <div class="flex-1">
+                        <div id="view-Plan de Acción" class="view-content">
+                            {% include 'plan_view.html' %}
+                        </div>
+                        <div id="view-Control de Tiempo" class="view-content hidden">
+                            {% include 'timer_view.html' %}
+                        </div>
+                        <div id="view-Herramientas IA" class="view-content hidden">
+                            {% include 'ai_tools.html' %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+</div>
+
+<!-- Add Course Modal -->
+<div id="addCourseModal" class="modal-overlay hidden">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2 class="modal-title">Añadir Nuevo Curso</h2>
+            <button class="modal-close-btn">&times;</button>
+        </div>
+        <div class="modal-body">
+            <input
+                type="text"
+                id="newCourseNameInput"
+                placeholder="Nombre del curso"
+                class="w-full bg-zinc-900 border border-zinc-700 rounded-lg py-2 px-3 text-gray-200 focus:outline-none focus:ring-2 focus:ring-red-600 mb-4"
+            />
+            <button id="saveCourseBtn" class="w-full bg-red-800 hover:bg-red-700 text-white font-bold py-2 px-4 rounded-lg">
+                Crear Curso
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Add Task Modal -->
+<div id="addTaskModal" class="modal-overlay hidden">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2 class="modal-title">Añadir Nueva Tarea</h2>
+            <button class="modal-close-btn">&times;</button>
+        </div>
+        <div class="modal-body">
+            <input
+                type="text"
+                id="newTaskTitleInput"
+                placeholder="Título de la tarea"
+                class="w-full bg-zinc-900 border border-zinc-700 rounded-lg py-2 px-3 text-gray-200 focus:outline-none focus:ring-2 focus:ring-red-600 mb-4"
+            />
+            <button id="saveTaskBtn" class="w-full bg-red-800 hover:bg-red-700 text-white font-bold py-2 px-4 rounded-lg">
+                Crear Tarea
+            </button>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const courseId = "{{ course.id }}";
+    let selectedTaskId = "{{ selected_task_id }}";
+    let activeView = "Plan de Acción"; // Default active view
+
+    document.addEventListener('DOMContentLoaded', () => {
+        // Initial setup for modals
+        setupModals();
+        
+        // Initial setup for active view
+        setActiveView(activeView); 
+        
+        // Initial setup for selected task
+        updateSelectedTaskUI(selectedTaskId);
+        updateChronometerTask(selectedTaskId);
+
+        // Sidebar Add Course
+        const addCourseModal = document.getElementById('addCourseModal');
+        document.getElementById('addCourseOpenModalBtn')?.addEventListener('click', () => addCourseModal.classList.remove('hidden'));
+        addCourseModal.querySelector('.modal-close-btn').addEventListener('click', () => addCourseModal.classList.add('hidden'));
+        addCourseModal.addEventListener('click', (e) => {
+            if (e.target === addCourseModal) addCourseModal.classList.add('hidden');
+        });
+        document.getElementById('saveCourseBtn').addEventListener('click', async () => {
+            const newCourseName = document.getElementById('newCourseNameInput').value;
+            if (newCourseName.trim()) {
+                try {
+                    const response = await apiFetch("{{ url_for('add_course_api') }}", 'POST', { name: newCourseName });
+                    if (response.success) {
+                        alert('Curso añadido con éxito!');
+                        window.location.reload(); // Simple reload for now
+                    }
+                } catch (error) {
+                    alert('Error adding course: ' + error.message);
+                } finally {
+                    addCourseModal.classList.add('hidden');
+                    document.getElementById('newCourseNameInput').value = '';
+                }
+            }
+        });
+
+        // Add Task Button
+        const addTaskModal = document.getElementById('addTaskModal');
+        document.getElementById('addTaskBtn').addEventListener('click', () => addTaskModal.classList.remove('hidden'));
+        addTaskModal.querySelector('.modal-close-btn').addEventListener('click', () => addTaskModal.classList.add('hidden'));
+        addTaskModal.addEventListener('click', (e) => {
+            if (e.target === addTaskModal) addTaskModal.classList.add('hidden');
+        });
+        document.getElementById('saveTaskBtn').addEventListener('click', async () => {
+            const newTaskTitle = document.getElementById('newTaskTitleInput').value;
+            if (newTaskTitle.trim()) {
+                try {
+                    const response = await apiFetch(`/api/add_task/${courseId}`, 'POST', { title: newTaskTitle });
+                    if (response.success) {
+                        const newTask = response.task;
+                        const taskListContainer = document.getElementById('task-list-container');
+                        const newTaskHtml = `
+                            <div id="task-${newTask.id}" onclick="selectTask('${newTask.id}')"
+                                class="p-4 rounded-lg border-l-4 cursor-pointer transition-all duration-200 
+                                {% if task.id == selected_task_id %}bg-red-900/50 border-red-400 shadow-lg{% else %}bg-zinc-900 border-zinc-700 hover:bg-zinc-800{% endif %}">
+                                <div class="flex items-center justify-between">
+                                    <div class="flex items-center gap-4">
+                                        <button onclick="event.stopPropagation(); toggleTask('${newTask.id}')" class="flex-shrink-0">
+                                            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-zinc-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                            </svg>
+                                        </button>
+                                        <div>
+                                            <p class="font-semibold text-white">${newTask.title}</p>
+                                            <p class="text-sm text-zinc-400">Tiempo invertido: 0h 0m</p>
+                                        </div>
+                                    </div>
+                                    ${newTask.file ? `<span class="text-xs text-zinc-400 bg-zinc-700 px-2 py-1 rounded">${newTask.file}</span>` : ''}
+                                </div>
+                            </div>
+                        `;
+                        taskListContainer.insertAdjacentHTML('beforeend', newTaskHtml);
+                        selectTask(newTask.id); // Automatically select the new task
+                    }
+                } catch (error) {
+                    alert('Error adding task: ' + error.message);
+                } finally {
+                    addTaskModal.classList.add('hidden');
+                    document.getElementById('newTaskTitleInput').value = '';
+                }
+            }
+        });
+    });
+
+    function setupModals() {
+        document.querySelectorAll('.modal-overlay').forEach(overlay => {
+            overlay.addEventListener('click', (e) => {
+                if (e.target === overlay) {
+                    overlay.classList.add('hidden');
+                }
+            });
+            overlay.querySelector('.modal-close-btn')?.addEventListener('click', () => {
+                overlay.classList.add('hidden');
+            });
+        });
+    }
+
+    function setActiveView(viewName) {
+        document.querySelectorAll('.view-content').forEach(view => {
+            view.classList.add('hidden');
+        });
+        document.getElementById(`view-${viewName}`).classList.remove('hidden');
+
+        document.querySelectorAll('nav button').forEach(button => {
+            button.classList.remove('bg-red-800', 'text-white');
+            button.classList.add('text-zinc-300', 'hover:bg-zinc-700');
+            if (button.dataset.view === viewName) {
+                button.classList.add('bg-red-800', 'text-white');
+                button.classList.remove('text-zinc-300', 'hover:bg-zinc-700');
+            }
+        });
+        activeView = viewName;
+
+        // Trigger loading for AI tools if selected
+        if (viewName === 'Herramientas IA' && selectedTaskId) {
+            loadAIToolContent();
+        }
+    }
+
+    function selectTask(taskId) {
+        selectedTaskId = taskId;
+        updateSelectedTaskUI(taskId);
+        updateChronometerTask(taskId);
+        if (activeView === 'Herramientas IA') {
+            loadAIToolContent();
+        } else if (activeView === 'Plan de Acción') {
+            loadTaskPlan(taskId);
+        }
+    }
+
+    function updateSelectedTaskUI(taskId) {
+        document.querySelectorAll('[id^="task-"]').forEach(item => {
+            item.classList.remove('bg-red-900/50', 'border-red-400', 'shadow-lg');
+            item.classList.add('bg-zinc-900', 'border-zinc-700', 'hover:bg-zinc-800');
+            if (item.id === `task-${taskId}`) {
+                item.classList.add('bg-red-900/50', 'border-red-400', 'shadow-lg');
+                item.classList.remove('bg-zinc-900', 'border-zinc-700', 'hover:bg-zinc-800');
+            }
+        });
+        // Update task context for AI Assistant
+        const selectedTaskElement = document.getElementById(`task-${taskId}`);
+        const taskTitleElement = selectedTaskElement ? selectedTaskElement.querySelector('.font-semibold') : null;
+        if (taskTitleElement) {
+            document.getElementById('aiAssistantTaskContext').innerText = taskTitleElement.innerText;
+        } else {
+            document.getElementById('aiAssistantTaskContext').innerText = 'Selecciona una tarea';
+        }
+    }
+
+    async function toggleTask(taskId) {
+        try {
+            const response = await apiFetch(`/api/toggle_task/${courseId}/${taskId}`, 'POST');
+            if (response.success) {
+                const task = response.task;
+                const taskItem = document.getElementById(`task-${task.id}`);
+                const titleElement = taskItem.querySelector('.font-semibold');
+                const checkboxIcon = taskItem.querySelector('button svg');
+
+                if (task.completed) {
+                    titleElement.classList.add('line-through', 'text-zinc-500');
+                    titleElement.classList.remove('text-white');
+                    checkboxIcon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />`; // CheckCircleIcon
+                    checkboxIcon.classList.add('text-green-500');
+                    checkboxIcon.classList.remove('text-zinc-500');
+                } else {
+                    titleElement.classList.remove('line-through', 'text-zinc-500');
+                    titleElement.classList.add('text-white');
+                    checkboxIcon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" />`; // XCircleIcon
+                    checkboxIcon.classList.remove('text-green-500');
+                    checkboxIcon.classList.add('text-zinc-500');
+                }
+            }
+        } catch (error) {
+            alert('Error toggling task: ' + error.message);
+        }
+    }
+
+    // Chronometer Functions
+    let chronometerInterval;
+    let chronometerSeconds = 0;
+    let isChronometerActive = false;
+
+    function formatChronometerTime(totalSeconds) {
+        const hours = Math.floor(totalSeconds / 3600);
+        const minutes = Math.floor((totalSeconds % 3600) / 60);
+        const seconds = totalSeconds % 60;
+        return [hours, minutes, seconds].map(v => v.toString().padStart(2, '0')).join(':');
+    }
+
+    function updateChronometerDisplay() {
+        document.getElementById('chronometerTimeDisplay').innerText = formatChronometerTime(chronometerSeconds);
+    }
+
+    function startChronometer() {
+        if (!selectedTaskId) return;
+        isChronometerActive = true;
+        document.getElementById('playPauseBtn').innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8 7a1 1 0 00-1 1v4a1 1 0 001 1h1a1 1 0 001-1V8a1 1 0 00-1-1H8zm3 0a1 1 0 00-1 1v4a1 1 0 001 1h1a1 1 0 001-1V8a1 1 0 00-1-1h-1z" clip-rule="evenodd" /></svg>`;
+        chronometerInterval = setInterval(() => {
+            chronometerSeconds++;
+            updateChronometerDisplay();
+        }, 1000);
+    }
+
+    function pauseChronometer() {
+        isChronometerActive = false;
+        document.getElementById('playPauseBtn').innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" /></svg>`;
+        clearInterval(chronometerInterval);
+    }
+
+    async function stopChronometer() {
+        if (!selectedTaskId) return;
+        pauseChronometer();
+        try {
+            const response = await apiFetch(`/api/save_time_spent/${courseId}/${selectedTaskId}`, 'POST', { timeSpent: chronometerSeconds });
+            if (response.success) {
+                const task = response.task;
+                const taskItem = document.getElementById(`task-${task.id}`);
+                taskItem.querySelector('.text-sm.text-zinc-400').innerText = `Tiempo invertido: ${Math.floor(task.time_spent / 3600)}h ${Math.floor((task.time_spent % 3600) / 60)}m`;
+                alert('Tiempo guardado con éxito!');
+            }
+        } catch (error) {
+            alert('Error saving time: ' + error.message);
+        }
+    }
+
+    function updateChronometerTask(taskId) {
+        pauseChronometer();
+        const taskElement = document.getElementById(`task-${taskId}`);
+        if (taskElement) {
+            // Extract time spent from the displayed text, e.g., "Tiempo invertido: 1h 30m"
+            const timeText = taskElement.querySelector('.text-sm.text-zinc-400').innerText;
+            const match = timeText.match(/(\d+)h (\d+)m/);
+            let initialSeconds = 0;
+            if (match) {
+                initialSeconds = parseInt(match[1]) * 3600 + parseInt(match[2]) * 60;
+            }
+            chronometerSeconds = initialSeconds;
+        } else {
+            chronometerSeconds = 0;
+        }
+        updateChronometerDisplay();
+    }
+
+    document.getElementById('playPauseBtn')?.addEventListener('click', () => {
+        if (isChronometerActive) {
+            pauseChronometer();
+        } else {
+            startChronometer();
+        }
+    });
+    document.getElementById('stopBtn')?.addEventListener('click', stopChronometer);
+
+    // AI Tools functions
+    let activeAITool = 'Resumen'; // Default AI tool
+    
+    function setAITool(toolName) {
+        activeAITool = toolName;
+        document.querySelectorAll('.ai-tool-content').forEach(tool => tool.classList.add('hidden'));
+        document.getElementById(`ai-tool-${toolName.replace(/\s/g, '')}`).classList.remove('hidden');
+
+        document.querySelectorAll('#aiToolsNavbar button').forEach(button => {
+            button.classList.remove('border-red-500', 'text-red-300');
+            button.classList.add('border-transparent', 'text-zinc-400', 'hover:text-white');
+            if (button.dataset.tool === toolName) {
+                button.classList.add('border-red-500', 'text-red-300');
+                button.classList.remove('border-transparent', 'text-zinc-400', 'hover:text-white');
+            }
+        });
+        
+        loadAIToolContent();
+    }
+
+    async function loadAIToolContent() {
+        if (!selectedTaskId) {
+            // Display message: "Selecciona una tarea para usar las herramientas de IA."
+            document.getElementById('aiToolNoTaskMessage').classList.remove('hidden');
+            document.getElementById('aiToolsContentContainer').classList.add('hidden');
+            return;
+        }
+        document.getElementById('aiToolNoTaskMessage').classList.add('hidden');
+        document.getElementById('aiToolsContentContainer').classList.remove('hidden');
+    }
+
+    // File Upload for Summary and Mind Map
+    document.querySelectorAll('.file-upload-input').forEach(input => {
+        input.addEventListener('change', async (event) => {
+            const file = event.target.files[0];
+            const tool = event.target.dataset.tool;
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = async (e) => {
+                const base64Content = e.target.result.split(',')[1]; // Get base64 string without header
+                let fileType = '';
+                if (file.name.toLowerCase().endsWith('.docx')) {
+                    fileType = 'docx';
+                } else if (file.name.toLowerCase().endsWith('.txt')) {
+                    fileType = 'txt';
+                } else {
+                    alert('Formato de archivo no compatible. Sube un .docx o .txt.');
+                    return;
+                }
+
+                try {
+                    if (tool === 'summary') {
+                        document.getElementById('summaryLoading').classList.remove('hidden');
+                        document.getElementById('summaryOutput').classList.add('hidden');
+                        document.getElementById('summaryError').classList.add('hidden');
+                        const response = await apiFetch("{{ url_for('api_get_summary') }}", 'POST', { fileContent: base64Content, fileType: fileType });
+                        document.getElementById('summaryOutputContent').innerText = response.summary;
+                        document.getElementById('summaryOutput').classList.remove('hidden');
+                    } else if (tool === 'mindmap') {
+                        document.getElementById('mindMapLoading').classList.remove('hidden');
+                        document.getElementById('mindMapOutput').classList.add('hidden');
+                        document.getElementById('mindMapError').classList.add('hidden');
+                        const response = await apiFetch("{{ url_for('api_generate_mind_map') }}", 'POST', { fileContent: base64Content, fileType: fileType });
+                        renderMindMap(response);
+                        document.getElementById('mindMapOutput').classList.remove('hidden');
+                    }
+                } catch (error) {
+                    const errorDiv = tool === 'summary' ? document.getElementById('summaryError') : document.getElementById('mindMapError');
+                    errorDiv.innerText = 'Error: ' + error.message;
+                    errorDiv.classList.remove('hidden');
+                    console.error('File upload AI error:', error);
+                } finally {
+                    document.getElementById('summaryLoading').classList.add('hidden');
+                    document.getElementById('mindMapLoading').classList.add('hidden');
+                }
+            };
+            reader.readAsDataURL(file);
+        });
+    });
+
+    // Render Mind Map
+    function renderMindMap(data) {
+        const mindMapContainer = document.getElementById('visualMindMapContainer');
+        if (!data || !data.tema_central || !data.ideas_principales) {
+            mindMapContainer.innerHTML = '<p class="text-zinc-400">No se pudo generar un mapa mental válido.</p>';
+            return;
+        }
+
+        let html = `
+            <div class="flex flex-col items-center justify-center p-4 bg-zinc-900 rounded-lg border border-zinc-700">
+                <div class="bg-red-800 text-white font-bold p-4 rounded-xl shadow-lg mb-8">
+                    <h2 class="text-xl text-center">${data.tema_central}</h2>
+                </div>
+                <div class="w-full flex flex-col lg:flex-row items-start justify-center gap-8">
+        `;
+        data.ideas_principales.forEach(idea => {
+            html += `
+                    <div class="flex-1 flex flex-col items-center p-4 bg-zinc-800 rounded-lg border border-zinc-600 w-full">
+                        <div class="bg-red-600 text-white font-semibold p-3 rounded-lg mb-4 w-full text-center">
+                            <h3 class="text-lg">${idea.titulo}</h3>
+                        </div>
+                        <ul class="space-y-2 w-full">
+            `;
+            idea.detalles.forEach(detalle => {
+                html += `<li class="bg-zinc-700 text-zinc-300 p-2 rounded-md text-sm">${detalle}</li>`;
+            });
+            html += `
+                        </ul>
+                    </div>
+            `;
+        });
+        html += `
+                </div>
+            </div>
+        `;
+        mindMapContainer.innerHTML = html;
+    }
+
+    // AI Assistant Chat
+    let chatHistory = [];
+    const chatInput = document.getElementById('chatInput');
+    const sendMessageBtn = document.getElementById('sendMessageBtn');
+    const chatMessagesContainer = document.getElementById('chatMessages');
+    const chatLoadingIndicator = document.getElementById('chatLoading');
+    const chatMessagesEndRef = document.getElementById('chatMessagesEndRef');
+
+    function addChatMessage(role, text) {
+        const msgDiv = document.createElement('div');
+        msgDiv.className = `flex items-start gap-3 ${role === 'user' ? 'justify-end' : ''}`;
+        
+        let iconHtml = '';
+        if (role === 'assistant') {
+            iconHtml = `<div class="w-8 h-8 rounded-full bg-red-800 flex items-center justify-center flex-shrink-0">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                            </svg>
+                        </div>`;
+        } else {
+            iconHtml = `<div class="w-8 h-8 rounded-full bg-zinc-700 flex items-center justify-center flex-shrink-0">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-white" viewBox="0 0 20 20" fill="currentColor">
+                                <path fill-rule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clip-rule="evenodd" />
+                            </svg>
+                        </div>`;
+        }
+
+        const messageBubble = `<div class="max-w-md p-3 rounded-lg ${role === 'user' ? 'bg-red-800 text-white' : 'bg-zinc-700 text-zinc-200'}">
+                                <p class="text-sm">${text}</p>
+                            </div>`;
+        
+        msgDiv.innerHTML = role === 'user' ? messageBubble + iconHtml : iconHtml + messageBubble;
+        chatMessagesContainer.appendChild(msgDiv);
+        chatMessagesEndRef.scrollIntoView({ behavior: "smooth" });
+    }
+
+    async function sendChatMessage() {
+        const message = chatInput.value.trim();
+        if (!message) return;
+
+        addChatMessage('user', message);
+        chatHistory.push({ role: 'user', text: message });
+        chatInput.value = '';
+        sendMessageBtn.disabled = true;
+        chatInput.disabled = true;
+        chatLoadingIndicator.classList.remove('hidden');
+
+        try {
+            const response = await apiFetch("{{ url_for('api_get_assistant_response') }}", 'POST', { history: chatHistory, newMessage: message });
+            addChatMessage('assistant', response.response);
+            chatHistory.push({ role: 'assistant', text: response.response });
+        } catch (error) {
+            addChatMessage('assistant', 'Hubo un problema al conectar con el asistente. Por favor, intenta de nuevo.');
+            console.error('Chat AI error:', error);
+        } finally {
+            chatLoadingIndicator.classList.add('hidden');
+            sendMessageBtn.disabled = false;
+            chatInput.disabled = false;
+        }
+    }
+
+    chatInput?.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') {
+            sendChatMessage();
+        }
+    });
+    sendMessageBtn?.addEventListener('click', sendChatMessage);
+
+    // Initial chat message for AI Assistant when task changes
+    function initializeAssistantChat(taskTitle) {
+        chatHistory = [];
+        chatMessagesContainer.innerHTML = ''; // Clear previous messages
+        addChatMessage('assistant', `¡Hola! Soy Guía, tu asistente de IA. ¿Cómo puedo ayudarte con tu tarea "${taskTitle}" hoy?`);
+        chatHistory.push({ role: 'assistant', text: `¡Hola! Soy Guía, tu asistente de IA. ¿Cómo puedo ayudarte con tu tarea "${taskTitle}" hoy?` });
+    }
+
+    // Call loadTaskPlan on initial load
+    if (selectedTaskId) {
+        loadTaskPlan(selectedTaskId);
+    }
+
+    async function loadTaskPlan(taskId) {
+        document.getElementById('planLoading').classList.remove('hidden');
+        document.getElementById('timelineContainer').classList.add('hidden');
+        document.getElementById('planError').classList.add('hidden');
+        
+        const taskTitle = document.getElementById(`task-${taskId}`)?.querySelector('.font-semibold')?.innerText;
+        if (!taskTitle) {
+            document.getElementById('planError').innerText = 'Selecciona una tarea válida para ver su plan.';
+            document.getElementById('planError').classList.remove('hidden');
+            document.getElementById('planLoading').classList.add('hidden');
+            return;
+        }
+
+        try {
+            const response = await apiFetch("{{ url_for('api_get_task_plan') }}", 'POST', { taskTitle: taskTitle });
+            renderTimeline(response.steps);
+            document.getElementById('timelineContainer').classList.remove('hidden');
+        } catch (error) {
+            document.getElementById('planError').innerText = 'Error al generar el plan: ' + error.message;
+            document.getElementById('planError').classList.remove('hidden');
+            console.error('Task plan AI error:', error);
+        } finally {
+            document.getElementById('planLoading').classList.add('hidden');
+        }
+    }
+
+    function renderTimeline(steps) {
+        const timelineContainer = document.getElementById('timelineContainer');
+        if (!steps || steps.length === 0) {
+            timelineContainer.innerHTML = '<p class="text-zinc-400">No se ha podido generar un plan. Inténtelo de nuevo.</p>';
+            return;
+        }
+
+        let completionPercentage = 0;
+        // This is a simple client-side rendering for timeline.
+        // It won't persist completion state across sessions.
+        // For persistence, you'd need to store step completion on the backend.
+        
+        let html = `
+            <div class="space-y-4">
+                <div>
+                    <div class="flex justify-between mb-1">
+                        <span class="text-base font-medium text-red-300">Progreso del Plan</span>
+                        <span class="text-sm font-medium text-red-300" id="timelineProgressText">0%</span>
+                    </div>
+                    <div class="w-full bg-zinc-700 rounded-full h-2.5">
+                        <div
+                            id="timelineProgressBar"
+                            class="bg-gradient-to-r from-green-600 to-green-400 h-2.5 rounded-full transition-all duration-500 ease-out"
+                            style="width: 0%;"
+                        ></div>
+                    </div>
+                </div>
+                <div class="relative pl-8 pt-4">
+                    <div class="absolute left-4 top-4 bottom-4 w-1 bg-zinc-700 rounded-full"></div>
+                    <div class="space-y-8" id="timelineStepsList">
+        `;
+        steps.forEach((step, index) => {
+            html += `
+                        <div id="timeline-step-${index}" class="relative flex items-start">
+                            <div class="absolute left-[-1.5rem] top-1.5 h-6 w-6 rounded-full z-10 flex items-center justify-center ring-8 ring-zinc-800 transition-colors duration-500 bg-red-500">
+                            </div>
+                            <div class="ml-6 w-full bg-zinc-900 p-4 rounded-lg border-l-4 transition-colors duration-500 border-red-500">
+                                <div class="flex justify-between items-center">
+                                    <h4 class="font-bold text-lg text-red-300">${step.title}</h4>
+                                    <span class="text-sm font-mono text-zinc-400 bg-zinc-700 px-2 py-1 rounded">${step.duration}</span>
+                                </div>
+                                <p class="text-zinc-300 mt-2 mb-3">${step.description}</p>
+                                <label class="flex items-center gap-2 cursor-pointer text-zinc-400 hover:text-white transition-colors">
+                                    <input
+                                        type="checkbox"
+                                        onchange="toggleTimelineStep(${index})"
+                                        class="form-checkbox h-4 w-4 rounded bg-zinc-700 border-zinc-600 text-green-500 focus:ring-green-500"
+                                    />
+                                    Marcar como completado
+                                </label>
+                            </div>
+                        </div>
+            `;
+        });
+        html += `
+                    </div>
+                </div>
+            </div>
+        `;
+        timelineContainer.innerHTML = html;
+        updateTimelineProgress(); // Update initial progress
+    }
+
+    let timelineSteps = []; // Client-side state for timeline steps, will be re-initialized on each plan generation
+
+    function toggleTimelineStep(index) {
+        const stepElement = document.getElementById(`timeline-step-${index}`);
+        const checkbox = stepElement.querySelector('input[type="checkbox"]');
+        const iconContainer = stepElement.querySelector('.absolute.rounded-full');
+        const titleElement = stepElement.querySelector('h4');
+        const cardElement = stepElement.querySelector('.ml-6');
+
+        if (checkbox.checked) {
+            iconContainer.classList.remove('bg-red-500');
+            iconContainer.classList.add('bg-green-500');
+            iconContainer.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>`;
+            
+            titleElement.classList.add('text-zinc-400', 'line-through');
+            titleElement.classList.remove('text-red-300');
+            cardElement.classList.remove('border-red-500');
+            cardElement.classList.add('border-green-500');
+        } else {
+            iconContainer.classList.add('bg-red-500');
+            iconContainer.classList.remove('bg-green-500');
+            iconContainer.innerHTML = '';
+            
+            titleElement.classList.remove('text-zinc-400', 'line-through');
+            titleElement.classList.add('text-red-300');
+            cardElement.classList.add('border-red-500');
+            cardElement.classList.remove('border-green-500');
+        }
+        updateTimelineProgress();
+    }
+
+    function updateTimelineProgress() {
+        const checkboxes = document.querySelectorAll('#timelineStepsList input[type="checkbox"]');
+        const completedCount = Array.from(checkboxes).filter(cb => cb.checked).length;
+        const totalCount = checkboxes.length;
+        const percentage = totalCount > 0 ? (completedCount / totalCount) * 100 : 0;
+
+        document.getElementById('timelineProgressBar').style.width = `${percentage}%`;
+        document.getElementById('timelineProgressText').innerText = `${Math.round(percentage)}%`;
+    }
+
+
+    // Initial setup for the selected AI tool and its content
+    document.querySelectorAll('#aiToolsNavbar button').forEach(button => {
+        button.addEventListener('click', () => setAITool(button.dataset.tool));
+    });
+
+    // Set default active tool visually
+    document.querySelector(`#aiToolsNavbar button[data-tool="${activeAITool}"]`)?.click();
+
+    // Call initializeAssistantChat when the AI tools view is first activated for the selected task
+    // Or whenever the selected task changes
+    const currentTaskTitleElement = document.getElementById(`task-${selectedTaskId}`)?.querySelector('.font-semibold');
+    if (currentTaskTitleElement) {
+        initializeAssistantChat(currentTaskTitleElement.innerText);
+    }
+    
+</script>
+{% endblock %}
